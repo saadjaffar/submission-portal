@@ -4,3 +4,6 @@ submissions.json
 test-report.json
 junit.xml
 .venv/
+.venv/
+reports/
+test-report*.json
