@@ -24,3 +24,4 @@ Listens on 0.0.0.0:5001, endpoint /report, saves test-report.json.
 ## Pipeline stages
 Checkout, Environment Check, Install Dependencies, Test, Generate Report, Archive Artifacts, Send Report.
 A failed test marks the build FAILED, but the report is still generated, archived and sent.
+Webhook test
