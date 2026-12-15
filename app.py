@@ -19,8 +19,8 @@ def validate_submission(form: dict) -> dict:
     errors = {}
     if not form["name"]:
         errors["name"] = "Name is required."
-    if not form["reg_no"]:
-        errors["reg_no"] = "Registration number is required."
+  #  if not form["reg_no"]:
+   #     errors["reg_no"] = "Registration number is required."
     if not form["title"]:
         errors["title"] = "Assignment title is required."
     if not form["url"]:
