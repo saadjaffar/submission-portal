@@ -1,27 +1,34 @@
-# Assignment Submission Portal - Jenkins CI (FA23-BSE-056)
+# Assignment Submission Portal - Docker + Jenkins CI (FA23-BSE-056)
 
-Flask app where students submit name, registration number, assignment title and a URL.
+Docker Hub: https://hub.docker.com/r/saadi092/submission-portal
 
-## Run the application
-    py -m pip install -r requirements.txt
-    py app.py
-Open http://127.0.0.1:5000
+## Method 1: Dockerfile
+    docker build -t fa23-bse-056-portal .
+    docker run -d --name portal -p 5000:5000 -v portal-data:/data fa23-bse-056-portal
+    docker run --rm fa23-bse-056-portal python -m pytest -v
+    docker rm -f portal
 
-## Run the tests
-    py -m pytest -v
+## Method 2: Docker Compose
+Remove the Method 1 container first (both use port 5000).
 
-## Local report receiver (run on host, outside Docker, before the pipeline)
-    py receiver.py
-Listens on 0.0.0.0:5001, endpoint /report, saves test-report.json.
+    docker compose up -d --build
+    docker compose run --rm test
+    docker compose down
 
-## Jenkins CI setup (Docker)
-1. Create network and volumes: fa23-bse-056-jenkins-network, fa23-bse-056-jenkins-home, fa23-bse-056-agent-workspace
-2. Run controller container fa23-bse-056-jenkins-controller (CPU/memory limited, port 8090), set built-in node executors to 0
-3. Build agent image (python3, venv, curl) and run container fa23-bse-056-jenkins-agent with label fa23-bse-056-linux
-4. Create Pipeline job fa23-bse-056-assignment-pipeline (Pipeline script from SCM, Script Path: Jenkinsfile)
-5. Trigger: GitHub webhook (via Smee) on push
+Open http://localhost:5000
+
+`docker compose down` keeps the `portal-data` volume.
+`docker compose down -v` deletes it with all submissions.
+
+## Jenkins
+    docker build -t fa23-bse-056-jenkins jenkins
+    docker run -d --name jenkins-lab -p 8090:8080 -v jenkins-lab-home:/var/jenkins_home -v /var/run/docker.sock:/var/run/docker.sock fa23-bse-056-jenkins
+    ngrok http --url=pseudoaquatic-flexile-tayna.ngrok-free.dev 8090
+
+- Job: Pipeline script from SCM, script path `Jenkinsfile`
+- GitHub webhook: `<ngrok-url>/github-webhook/`
+- Docker Hub token is stored in Jenkins credentials (ID `dockerhub`)
 
 ## Pipeline stages
-Checkout, Environment Check, Install Dependencies, Test, Generate Report, Archive Artifacts, Send Report.
-A failed test marks the build FAILED, but the report is still generated, archived and sent.
-Webhook test
+Docker Info, Build, Test with Docker, Test with Compose, Deploy, Push Image, Health Check.
+A failing test fails the build and skips Deploy. Test containers are removed after every run.
