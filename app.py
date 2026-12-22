@@ -19,8 +19,8 @@ def validate_submission(form: dict) -> dict:
     errors = {}
     if not form["name"]:
         errors["name"] = "Name is required."
-  #  if not form["reg_no"]:
-   #     errors["reg_no"] = "Registration number is required."
+    if not form["reg_no"]:
+        errors["reg_no"] = "Registration number is required."
     if not form["title"]:
         errors["title"] = "Assignment title is required."
     if not form["url"]:
@@ -32,7 +32,8 @@ def validate_submission(form: dict) -> dict:
 
 def create_app(data_file=None):
     app = Flask(__name__)
-    app.config["DATA_FILE"] = data_file or os.environ.get("DATA_FILE", "submissions.json")
+    data_dir = os.environ.get("DATA_DIR", "data")
+    app.config["DATA_FILE"] = data_file or os.path.join(data_dir, "submissions.json")
 
     def load():
         try:
@@ -42,6 +43,7 @@ def create_app(data_file=None):
             return []
 
     def save(items):
+        os.makedirs(os.path.dirname(app.config["DATA_FILE"]) or ".", exist_ok=True)
         with open(app.config["DATA_FILE"], "w", encoding="utf-8") as f:
             json.dump(items, f, indent=2)
 
@@ -67,4 +69,4 @@ def create_app(data_file=None):
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))

@@ -1,75 +1,72 @@
 pipeline {
-  agent { label 'fa23-bse-056-linux' }
-
-  options { skipDefaultCheckout(true) }
-
-  environment {
-    RECEIVER_URL = 'http://host.docker.internal:5001/report'
-  }
-
-  stages {
-    stage('Checkout') {
-      steps {
-        checkout scm
-        sh 'git log -1 --oneline'
-      }
+    agent any
+    options { disableConcurrentBuilds() }
+    triggers { githubPush() }
+    environment {
+        IMAGE     = 'fa23-bse-056-portal'
+        IMAGE_TAG = "${BUILD_NUMBER}"
+        HUB_REPO  = 'saadi092/submission-portal'
     }
-
-    stage('Environment Check') {
-      steps {
-        echo "Job name    : ${env.JOB_NAME}"
-        echo "Build number: ${env.BUILD_NUMBER}"
-        echo "Agent name  : ${env.NODE_NAME}"
-        sh 'hostname; whoami; pwd; python3 --version'
-      }
-    }
-
-    stage('Install Dependencies') {
-      steps {
-        sh '''
-          python3 -m venv .venv
-          . .venv/bin/activate
-          pip install --upgrade pip
-          pip install -r requirements.txt pytest
-        '''
-      }
-    }
-
-    stage('Test') {
-      steps {
-        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-          sh '''
-            . .venv/bin/activate
-            rm -rf reports
-            mkdir -p reports
-            python -m pytest -v --junitxml=reports/junit.xml
-          '''
+    stages {
+        stage('Docker Info') {
+            steps {
+                sh 'docker version'
+                sh 'docker compose version'
+            }
         }
-      }
+        stage('Build') {
+            steps {
+                sh 'rm -rf reports && mkdir reports'
+                sh 'docker build -t $IMAGE:$IMAGE_TAG .'
+            }
+        }
+        stage('Test with Docker') {
+            steps {
+                sh 'docker run --name docker-test-$BUILD_NUMBER $IMAGE:$IMAGE_TAG python -m pytest -v --junitxml=/tmp/results.xml'
+            }
+            post {
+                always {
+                    sh 'docker cp docker-test-$BUILD_NUMBER:/tmp/results.xml reports/docker.xml || true'
+                    sh 'docker rm -f docker-test-$BUILD_NUMBER || true'
+                }
+            }
+        }
+        stage('Test with Compose') {
+            steps {
+                sh 'docker compose run -T --name compose-test-$BUILD_NUMBER test python -m pytest -v --junitxml=/tmp/results.xml'
+            }
+            post {
+                always {
+                    sh 'docker cp compose-test-$BUILD_NUMBER:/tmp/results.xml reports/compose.xml || true'
+                    sh 'docker rm -f compose-test-$BUILD_NUMBER || true'
+                }
+            }
+        }
+        stage('Deploy') {
+            steps {
+                sh 'docker compose up -d --no-build portal'
+            }
+        }
+        stage('Push Image') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DH_USER', passwordVariable: 'DH_TOKEN')]) {
+                    sh 'echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin'
+                    sh 'docker tag $IMAGE:$IMAGE_TAG $HUB_REPO:$GIT_COMMIT'
+                    sh 'docker push $HUB_REPO:$GIT_COMMIT'
+                    sh 'docker logout'
+                }
+            }
+        }
+        stage('Health Check') {
+            steps {
+                sh 'docker compose up -d --no-build --wait --wait-timeout 60 portal'
+                sh '''docker compose exec -T portal python -c "import urllib.request; print('HTTP', urllib.request.urlopen('http://localhost:5000').status)"'''
+            }
+        }
     }
-
-    stage('Generate Report') {
-      steps {
-        sh '. .venv/bin/activate && python scripts/jenkins_report.py'
-      }
+    post {
+        always {
+            junit allowEmptyResults: true, testResults: 'reports/*.xml'
+        }
     }
-
-    stage('Archive Artifacts') {
-      steps {
-        archiveArtifacts artifacts: 'reports/**', fingerprint: true, allowEmptyArchive: true
-      }
-    }
-
-    stage('Send Report') {
-      steps {
-        sh 'curl -sS --fail -X POST -H "Content-Type: application/json" --data @reports/report.json "$RECEIVER_URL"'
-      }
-    }
-  }
-
-  post {
-    always {
-      echo "Final build result: ${currentBuild.currentResult}"
-    }
-  }
 }

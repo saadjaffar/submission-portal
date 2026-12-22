@@ -1,0 +1,26 @@
+name: submission-portal
+
+services:
+  portal:
+    build: .
+    image: fa23-bse-056-portal:${IMAGE_TAG:-latest}
+    ports:
+      - "5000:5000"
+    volumes:
+      - portal-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  test:
+    build: .
+    image: fa23-bse-056-portal:${IMAGE_TAG:-latest}
+    command: ["python", "-m", "pytest", "-v"]
+    profiles: ["test"]
+
+volumes:
+  portal-data:
+    name: portal-data
